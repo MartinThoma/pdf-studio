@@ -811,6 +811,9 @@ body.dragging .film-delete { opacity: 0; }
 
 .dev-toggle { display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); cursor: pointer; }
 .dev-toggle input { margin-top: 2px; accent-color: var(--accent); }
+.dev-share { display: grid; gap: 8px; margin-top: 10px; padding-left: 24px; }
+.dev-share .button { justify-self: start; }
+.dev-share p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .pick-source summary { font-size: 12px; font-weight: 650; color: var(--muted); cursor: pointer; }
 .dev-links { display: grid; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
 .dev-links h2 { margin: 0; }

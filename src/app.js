@@ -2345,19 +2345,74 @@ ui.clearAll.addEventListener("click", async () => {
   worker.call("reset");
 });
 
-// Developer options, remembered between visits.
+// Developer options, remembered between visits. A link with ?dev turns them on for that visit
+// (?dev=0 off) without changing what is remembered, so a link can be shared, e.g. to show
+// someone the PDF source of an object. The address follows the checkbox, so it is such a link.
 const DEV_KEY = "pdf-studio:developer";
+const DEV_PARAM = "dev";
 try {
   state.developer = localStorage.getItem(DEV_KEY) === "1";
 } catch {}
+const devFromLink = readDevParam();
+if (devFromLink !== null) state.developer = devFromLink;
 ui.devOptions.checked = state.developer;
+writeDevParam(state.developer);
+showDevShare();
+
+/** What the address says about the developer options: true, false, or null when nothing. */
+function readDevParam() {
+  const value = new URLSearchParams(location.search).get(DEV_PARAM);
+  if (value === null) return null;
+  return !/^(0|false|off|no)$/i.test(value);
+}
+
+/** Puts ?dev into the address, or takes it out; other parameters and the hash stay. */
+function writeDevParam(on) {
+  const url = new URL(location.href);
+  if (on === (url.searchParams.get(DEV_PARAM) !== null && readDevParam())) return;
+  if (on) url.searchParams.set(DEV_PARAM, "");
+  else url.searchParams.delete(DEV_PARAM);
+  history.replaceState(history.state, "", url.href.replace(/([?&]dev)=(?=&|#|$)/, "$1"));
+}
+
+/** The link that opens PDF Studio with the developer options: this page, with ?dev only. */
+function createDevLink() {
+  const url = new URL(location.pathname, location.origin);
+  return `${url.href}?${DEV_PARAM}`;
+}
+
+function showDevShare() {
+  $("dev-share").hidden = !state.developer;
+  $("dev-link").hidden = true;
+  $("dev-copy-link").textContent = "Copy link with developer options";
+}
+
 ui.devOptions.addEventListener("change", () => {
   state.developer = ui.devOptions.checked;
   try {
     localStorage.setItem(DEV_KEY, state.developer ? "1" : "0");
   } catch {}
+  writeDevParam(state.developer);
+  showDevShare();
   detail.pickKey = null; // fill the selection panel again
   if (state.view === "details") renderDetails();
+});
+
+$("dev-copy-link").addEventListener("click", async () => {
+  const link = createDevLink();
+  const button = $("dev-copy-link");
+  try {
+    await navigator.clipboard.writeText(link);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy link with developer options"), 2000);
+  } catch {
+    // No clipboard on plain http:// (or it was refused): show the link to copy by hand.
+    const field = $("dev-link");
+    field.value = link;
+    field.hidden = false;
+    field.focus();
+    field.select();
+  }
 });
 
 showRedact();

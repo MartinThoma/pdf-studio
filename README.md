@@ -40,7 +40,10 @@ After the first visit it works offline, and it can be installed as an app.
   shows how it is written in the PDF: the operator in the content stream with its font or image
   object, the annotation dictionary, or the annotation a mark will become. The Details view then
   also lists the links of the page with where they go (a page, a named destination, a web
-  address), and the file's named destinations; a button goes to the target page.
+  address), and the file's named destinations; a button goes to the target page. To share them,
+  send a link with `?dev` (e.g. `https://…/pdf-studio/?dev`; *Copy link* in the dialog makes one):
+  it turns the developer options on for that visit without changing the other person's setting.
+  While they are on, the address bar shows such a link.
 - Light and dark mode, phone to desktop.
 
 ## Privacy marks

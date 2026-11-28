@@ -44,6 +44,7 @@ const browser = await chromium.launch({
   ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }),
 });
 const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base.slice(0, -1) });
 const page = await context.newPage();
 const problems = [];
 page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
@@ -511,15 +512,27 @@ try {
   await page.click("#doc-props summary");
   await page.keyboard.press("Escape");
 
-  step("developer options: the links of a page, where they go, and the file's named destinations");
+  step("developer options: a shared link with ?dev turns them on for that visit");
   const linksTab = await context.newPage();
   linksTab.on("pageerror", (error) => problems.push(`page error (links tab): ${error.message}`));
   await linksTab.goto(base);
+  assert.equal(await linksTab.isChecked("#dev-options"), false);
+  const devSetting = () => linksTab.evaluate(() => localStorage.getItem("pdf-studio:developer"));
+  const storedBefore = await devSetting();
+  await linksTab.goto(`${base}?dev`);
+  assert.equal(await linksTab.isChecked("#dev-options"), true, "the link turns them on");
+  assert.equal(await devSetting(), storedBefore, "the link doesn't change the setting");
+  await linksTab.click("#help");
+  await linksTab.click("#dev-copy-link");
+  await linksTab.waitForFunction(() => document.getElementById("dev-copy-link").textContent === "Copied" || !document.getElementById("dev-link").hidden);
+  if (await linksTab.isVisible("#dev-link")) assert.equal(await linksTab.inputValue("#dev-link"), `${base}?dev`);
+  else assert.equal(await linksTab.evaluate(() => navigator.clipboard.readText()), `${base}?dev`);
+  await linksTab.keyboard.press("Escape");
+
+  step("developer options: the links of a page, where they go, and the file's named destinations");
   await linksTab.setInputFiles("#file-input", files.links);
   await linksTab.waitForFunction(() => document.querySelectorAll(".page").length === 4);
   await linksTab.click("#view-details");
-  assert.equal(await linksTab.locator("#dev-links").isVisible(), false, "links are a developer option");
-  await linksTab.evaluate(() => document.getElementById("dev-options").click());
   await linksTab.waitForFunction(() => document.querySelectorAll("#link-items .link-row").length === 4);
   const linkRows = linksTab.locator("#link-items .link-row");
   assert.match(await linkRows.nth(0).textContent(), /“intro”Page 2File page 2 · \/XYZ 0 300 null/);
@@ -531,6 +544,11 @@ try {
   await linkRows.nth(0).locator(".go").click();
   assert.equal(await linksTab.inputValue("#d-page"), "2");
   await linksTab.waitForFunction(() => /Not found/.test(document.getElementById("link-items").textContent), null, { timeout: 5000 });
+  await linksTab.evaluate(() => document.getElementById("dev-options").click());
+  assert.equal(await linksTab.locator("#dev-links").isVisible(), false);
+  assert.equal(new URL(linksTab.url()).search, "", "turned off: the address no longer has ?dev");
+  await linksTab.evaluate(() => document.getElementById("dev-options").click());
+  assert.equal(new URL(linksTab.url()).search, "?dev", "turned on: the address is the link to share");
   await linksTab.evaluate(() => document.getElementById("dev-options").click());
   await linksTab.close();
 
