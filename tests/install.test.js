@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detectPlatform } from "../src/install.js";
+import { detectPlatform, getButtonAppearance } from "../src/install.js";
 
 const UA = {
   iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
@@ -23,3 +23,21 @@ test("detectPlatform picks the install steps for each browser", () => {
   assert.equal(detectPlatform(UA.firefoxAndroid, 5), "firefox-android");
   assert.equal(detectPlatform(UA.chromeAndroid, 5), "chromium");
 });
+
+const current = { app: "1.2.3", build: "abcdef0123456" };
+
+for (const [id, installed, result, updating, label, icon, state] of [
+  ["not-installed-latest", false, "latest", false, "Install", "i-install", "plain"],
+  ["not-installed-outdated", false, "outdated", false, "Update", "i-install", "update"],
+  ["not-installed-updating", false, "outdated", true, "Updating…", "i-install", "update"],
+  ["installed-latest", true, "latest", false, "v1.2.3", "i-check", "latest"],
+  ["installed-outdated", true, "outdated", false, "v1.2.3", "i-update", "outdated"],
+  ["installed-updating", true, "outdated", true, "Updating…", "i-update", "outdated"],
+  ["installed-checking", true, "checking", false, "v1.2.3", "i-install", "plain"],
+  ["installed-unknown", true, "unknown", false, "v1.2.3", "i-install", "plain"],
+]) {
+  test(`the install button shows version and update state: ${id}`, () => {
+    const appearance = getButtonAppearance({ installed, result, updating, current });
+    assert.deepEqual([appearance.label, appearance.icon, appearance.state], [label, icon, state]);
+  });
+}

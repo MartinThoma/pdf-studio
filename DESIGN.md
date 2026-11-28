@@ -22,6 +22,8 @@ colors:
   highlight-ink: "#2b2300"
   removed: "#55524a"
   update: "#e0780a"
+  success: "#1c6b35"
+  success-soft: "#ddf0e2"
   warning-soft: "#fdecc8"
   warning-ink: "#7a4b00"
   toast-bg: "#1e1e1c"
@@ -45,6 +47,8 @@ colors:
   danger-dark: "#f08b82"
   danger-soft-dark: "#4a2522"
   danger-ink-dark: "#2b0f0c"
+  success-dark: "#7fd69a"
+  success-soft-dark: "#1e3d29"
   warning-soft-dark: "#4a3a14"
   warning-ink-dark: "#ffd98a"
   toast-bg-dark: "#f2f1ec"
@@ -267,7 +271,9 @@ change in dark mode.
 
 ### Signal colours (meaning only)
 - **Danger Red** (`danger`, `danger-soft`, `danger-ink`): delete actions (red text, red-wash
-  hover), error toasts, invalid inputs. In dark mode the red is light, so text on it is dark.
+  hover), error toasts, invalid inputs, and the installed app's version button when a newer version
+  exists (red text on red wash, with the update icon). In dark mode the red is light, so text on it
+  is dark.
 - **Privacy Pink** (`private`, `private-strong`, `private-ink`): private marks (a 38% fill on the
   page), their page badge, strip dot and list edge; the stronger crimson for the active *Mark
   private* tool and the rectangle being dragged.
@@ -278,8 +284,10 @@ change in dark mode.
 - **Removed Grey** (`removed`): the badge on a page with deleted objects.
 - **Source dots**: each opened file gets a colour from `SOURCE_COLORS` in `src/app.js` (blue,
   orange, green, magenta, teal, amber, rose, olive), shown as an 8px dot before the file name.
-- **Update Orange** (`update`): the dot on the *Update* button. **Warning Amber** (`warning-soft`,
-  `warning-ink`) for the "newer version" status.
+- **Current Green** (`success`, `success-soft`): the installed app's version button when it runs
+  the latest version (green text on green wash, with the check mark).
+- **Update Orange** (`update`): the dot on the *Update* button (app not installed). **Warning
+  Amber** (`warning-soft`, `warning-ink`) for the "newer version" status.
 
 ### Named Rules
 **The One Ink Rule.** Ballpoint Blue is the only colour that means "you can act on this" or "this
@@ -389,7 +397,8 @@ Quiet and precise: a thin border, small medium-weight label, an icon before the 
 - **Primary:** Ballpoint Blue fill, white label. One per bar (*Download*, *Choose PDF files*). The
   download options caret is joined to it as a split button.
 - **Ghost:** no fill, no border; Pressed Desk on hover. Used for low-weight actions (*Start over*,
-  *Install*, help).
+  *Install*, help). Once the app is installed, the *Install* button shows the version, on a green
+  or red wash when it is known to be the latest or outdated.
 - **Danger:** Danger Red label; red wash on hover.
 - **Hover / Active / Focus:** hover tints the fill (Pressed Desk, or deeper Ballpoint on primary);
   pressing scales to 0.97 for 100ms; focus is a 2px Ballpoint outline 2px outside. Disabled is

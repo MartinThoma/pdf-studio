@@ -56,6 +56,11 @@ principles below.
 - Features: see the README. In short: open several PDFs (also password-protected ones), arrange,
   rotate and delete pages, Details view with highlights, privacy marks, selecting, changing and
   deleting objects, undo/redo, download with optional AES-256 password, install, offline.
+- The installed app shows its version in the top bar: green with a check mark when it is the
+  latest, red with an update icon when there is a newer one, and in neutral colours while that
+  isn't known (offline, or not checked yet). Not installed, the same button says *Install*, or
+  *Update* when there is a newer one. Either way it opens the version dialog, which offers
+  *Update now* when there is a newer one.
 - Every action is reachable by keyboard; touch works by tap and press-and-hold.
 - Static site: plain HTML, CSS and JavaScript modules, no framework, no build step. pdf.js
   (previews) and pdf-lib (result) are vendored in `vendor/`. Parsing and export run in a web

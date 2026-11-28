@@ -617,7 +617,12 @@ try {
   step("after installing, the button stays for the version");
   await page.evaluate(() => dispatchEvent(new Event("appinstalled")));
   assert.match(await lastToast().textContent(), /installed/);
-  assert.equal((await page.locator("#install .label").textContent()).trim(), "Version");
+  assert.equal((await page.locator("#install .label").textContent()).trim(), `v${appVersion}`);
+  // The start was offline: neither green nor red until the server was asked again.
+  assert.equal(await page.getAttribute("#install", "data-state"), "plain");
+  await page.click("#install");
+  await page.waitForSelector('#install[data-state="latest"] use[href="#i-check"]', { state: "attached" });
+  await page.keyboard.press("Escape");
 
   step("a new version on the server: the button says so, Update now loads it");
   const manifestPath = join(ROOT, "asset-manifest.js");
@@ -635,7 +640,8 @@ try {
     await page.click("#install");
     await page.waitForSelector('#install-dialog [data-version-status][data-state="outdated"]');
     assert.match(await page.locator("[data-version-status]").textContent(), /newer version/);
-    assert.equal((await page.locator("#install .label").textContent()).trim(), "Update");
+    assert.equal((await page.locator("#install .label").textContent()).trim(), `v${appVersion}`);
+    await page.waitForSelector('#install[data-state="outdated"] use[href="#i-update"]', { state: "attached" });
     assert.equal((await order()).length, 3, "work is open, so nothing reloads by itself");
     const reloaded = page.waitForEvent("load", { timeout: 30_000 });
     await page.click("[data-update-now]");

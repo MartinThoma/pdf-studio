@@ -21,6 +21,8 @@
   --highlight-ink: #2b2300;
   --removed: #55524a;
   --update: #e0780a;
+  --success: #1c6b35;
+  --success-soft: #ddf0e2;
   --warning-soft: #fdecc8;
   --warning-ink: #7a4b00;
   --toast-bg: #1e1e1c;
@@ -54,6 +56,8 @@
     --danger: #f08b82;
     --danger-soft: #4a2522;
     --danger-ink: #2b0f0c;
+    --success: #7fd69a;
+    --success-soft: #1e3d29;
     --warning-soft: #4a3a14;
     --warning-ink: #ffd98a;
     --toast-bg: #f2f1ec;
@@ -801,8 +805,15 @@ body.dragging .film-delete { opacity: 0; }
 .version-status[data-state="outdated"] { background: var(--warning-soft); color: var(--warning-ink); }
 .version-status[data-state="outdated"] svg, .version-status[data-state="unknown"] svg { display: none; }
 .version-actions { display: flex; gap: 8px; margin-top: 10px; }
-#install[data-update="true"] { position: relative; color: var(--accent); font-weight: 650; }
-#install[data-update="true"]::after {
+#install { font-variant-numeric: tabular-nums; }
+/* Installed: the version, green when it is the latest, red when there is a newer one. */
+#install[data-state="latest"] { background: var(--success-soft); color: var(--success); font-weight: 650; }
+#install[data-state="latest"]:hover { background: color-mix(in srgb, var(--success-soft), var(--success) 10%); }
+#install[data-state="outdated"] { background: var(--danger-soft); color: var(--danger); font-weight: 650; }
+#install[data-state="outdated"]:hover { background: color-mix(in srgb, var(--danger-soft), var(--danger) 10%); }
+/* Not installed, and there is a newer version. */
+#install[data-state="update"] { position: relative; color: var(--accent); font-weight: 650; }
+#install[data-state="update"]::after {
   content: ""; position: absolute; top: 6px; right: 6px;
   width: 8px; height: 8px; border-radius: 50%; background: var(--update);
 }

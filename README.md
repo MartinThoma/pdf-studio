@@ -32,8 +32,10 @@ After the first visit it works offline, and it can be installed as an app.
 - **Install** as an app (button in the top bar): opens in its own window and works without
   internet. Chrome, Edge and Android show their install prompt; on Safari and Firefox the button
   explains the steps.
-- **Version and updates**: the *Install* button (called *Version* once installed, *Update* when
-  there is a newer one) shows which version runs and whether it is the latest, with *Update now*.
+- **Version and updates**: the *Install* button shows which version runs and whether it is the
+  latest, with *Update now*. Once installed, its label is the version: green with a check mark
+  when it is the latest, red with an update icon when there is a newer one. (Not installed, it is
+  called *Update* when there is a newer one.)
   A new version is fetched on every start, when the window comes back to the front and hourly;
   it is switched to right away while no PDF is open, otherwise when you say so.
 - **Developer options** (a checkbox at the bottom of the <kbd>?</kbd> dialog): a selected object

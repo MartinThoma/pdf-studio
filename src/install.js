@@ -4,7 +4,8 @@
 // their own install prompt. Safari and Firefox have no such prompt, so the button opens a dialog
 // with the steps for the browser at hand. The dialog also tells whether offline use is ready.
 // The same dialog shows which version runs here and whether it is the latest (update.js), so
-// the button stays when the app is installed, as "Version" (or "Update" when there is one).
+// the button stays when the app is installed: its label is then the version, green with a check
+// mark when it is the latest, red with an update icon when there is a newer one.
 
 import { describeVersion } from "./update.js";
 
@@ -39,6 +40,37 @@ const STATUS_TEXT = {
 };
 
 /**
+ * What the button shows: { label, icon, state, title }. `state` picks the style: "latest" (green)
+ * and "outdated" (red) for the installed app, "update" (the dot) when a newer version exists but
+ * the app is not installed, "plain" otherwise. `result`, `current` and `updating` are those of
+ * updates.status().
+ */
+export function getButtonAppearance({ installed, result, current, updating }) {
+  const outdated = result === "outdated";
+  if (!installed) {
+    return {
+      label: updating ? "Updating…" : outdated ? "Update" : "Install",
+      icon: "i-install",
+      state: outdated ? "update" : "plain",
+      title: outdated ? "A newer version of PDF Studio is available" : "Install PDF Studio as an app that works offline; version",
+    };
+  }
+  const version = describeVersion(current);
+  const [icon, state, note] = outdated
+    ? ["i-update", "outdated", "a newer version is available"]
+    : result === "latest"
+      ? ["i-check", "latest", "this is the latest version"]
+      : // Not known (yet): neither green nor red.
+        ["i-install", "plain", result === "checking" ? "looking for a newer version" : "can't look for a newer version"];
+  return {
+    label: updating ? "Updating…" : `v${current.app}`,
+    icon,
+    state,
+    title: `PDF Studio ${version}: ${note}`,
+  };
+}
+
+/**
  * `updates` is the object of setupUpdates() (update.js). The button opens a dialog with the
  * version that runs here, the latest one and "Update now", and with the way to install.
  */
@@ -48,18 +80,15 @@ export function setupInstall({ button, dialog, toast, updates }) {
   let wasInstalled = false;
   const installed = () => wasInstalled || standalone.matches || navigator.standalone === true;
   const label = button.querySelector(".label");
+  const icon = button.querySelector("use");
   const installNow = dialog.querySelector("[data-install-now]");
   const update = () => {
     // Installed, the button stays as the place to see the version and to update.
-    const { result, updating } = updates.status();
-    const outdated = result === "outdated";
-    label.textContent = updating ? "Updating…" : outdated ? "Update" : installed() ? "Version" : "Install";
-    button.dataset.update = String(outdated);
-    button.title = outdated
-      ? "A newer version of PDF Studio is available"
-      : installed()
-        ? "Version of PDF Studio"
-        : "Install PDF Studio as an app that works offline; version";
+    const appearance = getButtonAppearance({ ...updates.status(), installed: installed() });
+    label.textContent = appearance.label;
+    icon.setAttribute("href", `#${appearance.icon}`);
+    button.dataset.state = appearance.state;
+    button.title = appearance.title;
     dialog.querySelector("[data-install-section]").hidden = installed();
     installNow.hidden = deferredPrompt === null;
   };
