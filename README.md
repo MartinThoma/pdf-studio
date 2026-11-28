@@ -20,8 +20,9 @@ After the first visit it works offline, and it can be installed as an app.
 - **Page operations in the Details view** are in the strip on the left: drag a page to move it,
   hover for the bin, right-click to rotate or delete. Type a page number to jump there.
 - **Undo and redo** for every change.
-- **Download** the result as a new PDF. The arrow next to the button sets the file name and can
-  protect the download with a password (AES-256).
+- **Download** the result as a new PDF. The arrow next to the button sets the file name, the
+  document properties (title, author, subject, keywords) and can protect the download with a
+  password (AES-256).
 - **Password-protected PDFs** open after you enter the password; files that only restrict
   permissions open right away.
 - **Keyboard**: arrows to move around, <kbd>Ctrl</kbd>+arrows to move pages, <kbd>R</kbd> to
@@ -37,7 +38,9 @@ After the first visit it works offline, and it can be installed as an app.
   it is switched to right away while no PDF is open, otherwise when you say so.
 - **Developer options** (a checkbox at the bottom of the <kbd>?</kbd> dialog): a selected object
   shows how it is written in the PDF: the operator in the content stream with its font or image
-  object, the annotation dictionary, or the annotation a mark will become.
+  object, the annotation dictionary, or the annotation a mark will become. The Details view then
+  also lists the links of the page with where they go (a page, a named destination, a web
+  address), and the file's named destinations; a button goes to the target page.
 - Light and dark mode, phone to desktop.
 
 ## Privacy marks
@@ -87,8 +90,9 @@ What can't be blacked out exactly is not left in silently:
 - **Vector drawings** (lines, shapes, text that was turned into outlines, patterns) under a mark
   are covered by the black box but stay in the file. Check the result with a text extractor
   (for example `pdftotext`) if it matters.
-- The document's metadata (title, author, subject, keywords) is taken from the first file and not
-  looked at.
+- The document properties (title, author, subject, keywords) are not blacked out. They come from
+  the file of the first page; see and change them under *Document properties* in the download
+  options. If one of them contains the text of a private mark, the options and the download say so.
 
 **In the privacy list** (`…-privacy.json`, the *Privacy list* button, works in both modes):
 
@@ -171,9 +175,9 @@ libraries in `vendor/`, are committed, so no build step is needed.
 
 - **Certificate-protected PDFs** (public-key security) cannot be opened. Password protection
   and permission restrictions are removed when the file is opened.
-- **Not carried over:** bookmarks (outline), links between pages, and the form structure. Form
-  fields still look the same but can no longer be filled in. Title, author, subject and keywords
-  come from the first page's file.
+- **Not carried over:** bookmarks (outline), links between pages, named destinations, and the
+  form structure. Form fields still look the same but can no longer be filled in. Title, author,
+  subject and keywords come from the first page's file unless changed in the download options.
 - Very large files (hundreds of MB) are limited by the browser's memory.
 
 ## Development
@@ -200,6 +204,7 @@ Chrome is somewhere else, set `CHROME=/path/to/chrome`; set `HEADED=1` to watch 
 | `src/thumbnails.js` | Previews with pdf.js, rendered lazily and kept as small JPEGs |
 | `src/pdf-worker.js`, `src/worker-client.js` | Web worker that parses uploads and builds the result |
 | `src/assemble.js` | Builds the result with pdf-lib: copy, rotate, strip cross-page references, drop unused objects |
+| `src/destinations.js` | Where the links of a file go, read before they are cut (for the developer options) |
 | `src/redact.js`, `src/image-codec.js` | Black-out of private marks: cuts characters and pixels out of the content; the codec reads and writes JPEG with the browser's canvas |
 | `src/decrypt.js`, `src/encrypt.js` | Opening password-protected PDFs (RC4, AES-128, AES-256); password protection for the download (AES-256) |
 | `src/crypto.js` | SHA-2, AES, MD5 and RC4 in plain JavaScript (Web Crypto is missing on plain `http://`) |

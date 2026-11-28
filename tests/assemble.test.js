@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { PDFDict, PDFHexString, PDFString } from "../vendor/pdf-lib/pdf-lib.esm.min.js";
 import { PRODUCER, assemble, loadSource } from "../src/assemble.js";
 import { describe, makeEncryptedPdf, makePdf, makePdfWithInternalLink } from "./fixtures.js";
+
+/** Every string in the dictionaries of a document, decoded. */
+function collectStrings(doc) {
+  const found = [];
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    const dict = object instanceof PDFDict ? object : object.dict;
+    if (!(dict instanceof PDFDict)) continue;
+    for (const [, value] of dict.entries()) {
+      if (value instanceof PDFString || value instanceof PDFHexString) found.push(value.decodeText());
+    }
+  }
+  return found;
+}
 
 async function sources(entries) {
   const map = new Map();
@@ -89,6 +103,30 @@ test("the result takes the metadata of the first page's file", async () => {
   );
   assert.equal(doc.getTitle(), "Appendix");
   assert.equal(doc.getProducer(), PRODUCER);
+});
+
+test("loadSource reads title, author, subject and keywords, with empty strings for missing ones", async () => {
+  const { metadata } = await loadSource(await makePdf({ count: 1, title: "Report" }));
+  assert.deepEqual(metadata, { title: "Report", author: "", subject: "", keywords: "" });
+});
+
+test("the document properties of the result can be set and cleared", async () => {
+  const docs = await sources({ a: await makePdf({ count: 1, title: "Jane Doe: medical report" }) });
+  const metadata = { title: "", author: "Clinic Ülm", subject: "Befund", keywords: "lab results" };
+  const bytes = await assemble(docs, [{ sourceId: "a", index: 0, rotation: 0 }], { metadata });
+  const { doc } = await describe(bytes);
+  assert.equal(doc.getTitle(), undefined, "a cleared title is not written");
+  assert.equal(doc.getAuthor(), "Clinic Ülm");
+  assert.equal(doc.getSubject(), "Befund");
+  assert.equal(doc.getKeywords(), "lab results");
+  assert.ok(!collectStrings(doc).some((text) => text.includes("Jane")), "the old title is not left in the file");
+});
+
+test("the document properties of a password-protected download can be read with the password", async () => {
+  const docs = await sources({ a: await makePdf({ count: 1 }) });
+  const metadata = { title: "Ülm report", author: "", subject: "", keywords: "" };
+  const bytes = await assemble(docs, [{ sourceId: "a", index: 0, rotation: 0 }], { metadata, password: "pw" });
+  assert.deepEqual((await loadSource(bytes, { password: "pw" })).metadata, metadata);
 });
 
 test("assemble refuses an empty page list", async () => {

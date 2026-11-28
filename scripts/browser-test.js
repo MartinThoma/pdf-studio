@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { PDFArray, PDFDocument, PDFName, PDFRawStream } from "../vendor/pdf-lib/pdf-lib.esm.min.js";
-import { describe, makeEncryptedPdf, makePdf } from "../tests/fixtures.js";
+import { describe, makeEncryptedPdf, makePdf, makePdfWithNamedDestinations } from "../tests/fixtures.js";
 import { contentBytes, pageObjects, readOperators } from "../src/content.js";
 import { writeManifest } from "./build-manifest.js";
 import { startServer } from "./serve.js";
@@ -27,12 +27,14 @@ const files = {
   locked: join(tmp, "locked.pdf"),
   protected: join(tmp, "protected.pdf"),
   notes: join(tmp, "notes.txt"),
+  links: join(tmp, "links.pdf"),
 };
 // report.pdf: widths 200, 210 (own /Rotate 90), 220, 230; appendix.pdf: widths 400, 410.
 writeFileSync(files.report, await makePdf({ count: 4, rotations: [0, 90, 0, 0], label: "Report" }));
-writeFileSync(files.appendix, await makePdf({ count: 2, firstWidth: 400, label: "Appendix" }));
+writeFileSync(files.appendix, await makePdf({ count: 2, firstWidth: 400, label: "Appendix", title: "Appendix A" }));
 writeFileSync(files.locked, makeEncryptedPdf());
 writeFileSync(files.notes, "just text");
+writeFileSync(files.links, await makePdfWithNamedDestinations());
 
 writeManifest();
 const server = await startServer(0);
@@ -475,6 +477,62 @@ try {
   await page.click("#download-options");
   await page.fill("#file-name", "");
   await page.keyboard.press("Escape");
+
+  step("document properties: taken from the first page's file, changed and cleared for the download");
+  await page.click("#download-options");
+  await page.click("#doc-props summary");
+  assert.equal(await page.inputValue("#meta-title"), "Appendix A", "the first page is from appendix.pdf");
+  assert.match(await page.locator("#meta-note").textContent(), /“appendix\.pdf”/);
+  await page.fill("#meta-title", "");
+  await page.fill("#meta-author", "Jane Roe");
+  await page.press("#meta-author", "Enter");
+  const [withProperties] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  const { doc: propertiesDoc } = await describe(readFileSync(await withProperties.path()));
+  assert.equal(propertiesDoc.getTitle(), undefined, "a cleared title is left out");
+  assert.equal(propertiesDoc.getAuthor(), "Jane Roe");
+  await page.click("#download-options");
+  assert.equal(await page.inputValue("#meta-title"), "", "an emptied field stays empty");
+  await page.fill("#meta-author", "");
+  const privateText = await page.evaluate(() => window.pdfStudio.pages().flatMap((p) => p.marks ?? []).find((m) => m.kind === "private")?.text);
+  assert.ok(privateText, "a private mark from the steps above");
+  await page.fill("#meta-subject", `About ${privateText}`);
+  assert.match(await page.locator("#meta-note.warning").textContent(), new RegExp(`subject contains “${privateText}”, which is marked private`));
+  await page.click("#doc-props summary"); // closed: opening the options shows the warning anyway
+  await page.keyboard.press("Escape");
+  await page.click("#download-options");
+  assert.equal(await page.locator("#meta-note.warning").isVisible(), true, "the warning opens the section");
+  await page.keyboard.press("Escape");
+  await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  await page.locator(".toast.error", { hasText: "still contains" }).waitFor();
+  await page.evaluate(() => document.querySelectorAll(".toast.error").forEach((toast) => toast.remove())); // stays for 14 s
+  await page.click("#download-options");
+  await page.fill("#meta-subject", "");
+  assert.equal(await page.locator("#meta-note.warning").count(), 0);
+  await page.click("#doc-props summary");
+  await page.keyboard.press("Escape");
+
+  step("developer options: the links of a page, where they go, and the file's named destinations");
+  const linksTab = await context.newPage();
+  linksTab.on("pageerror", (error) => problems.push(`page error (links tab): ${error.message}`));
+  await linksTab.goto(base);
+  await linksTab.setInputFiles("#file-input", files.links);
+  await linksTab.waitForFunction(() => document.querySelectorAll(".page").length === 4);
+  await linksTab.click("#view-details");
+  assert.equal(await linksTab.locator("#dev-links").isVisible(), false, "links are a developer option");
+  await linksTab.evaluate(() => document.getElementById("dev-options").click());
+  await linksTab.waitForFunction(() => document.querySelectorAll("#link-items .link-row").length === 4);
+  const linkRows = linksTab.locator("#link-items .link-row");
+  assert.match(await linkRows.nth(0).textContent(), /“intro”Page 2File page 2 · \/XYZ 0 300 null/);
+  assert.match(await linkRows.nth(2).textContent(), /Link to a pagePage 4/);
+  assert.match(await linkRows.nth(3).textContent(), /https:\/\/example\.org\//);
+  assert.equal(await linksTab.locator("#named-count").textContent(), "(3)");
+  await linkRows.nth(2).locator(".what").click();
+  await linksTab.waitForFunction(() => /Cut when the file was opened[^]*page 4 of the file/.test(document.getElementById("pick-source-text").textContent));
+  await linkRows.nth(0).locator(".go").click();
+  assert.equal(await linksTab.inputValue("#d-page"), "2");
+  await linksTab.waitForFunction(() => /Not found/.test(document.getElementById("link-items").textContent), null, { timeout: 5000 });
+  await linksTab.evaluate(() => document.getElementById("dev-options").click());
+  await linksTab.close();
 
   step("a protected file asks for its password; skipping it adds nothing");
   await page.setInputFiles("#file-input", files.locked);

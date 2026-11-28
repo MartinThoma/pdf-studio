@@ -31,6 +31,9 @@ const ui = {
   redactNote: $("redact-note"),
   password: $("protect-password"),
   fileName: $("file-name"),
+  metaFields: [...document.querySelectorAll("[data-meta]")],
+  metaNote: $("meta-note"),
+  docProps: $("doc-props"),
   help: $("help"),
   shortcuts: $("shortcuts"),
   fileInput: $("file-input"),
@@ -52,6 +55,12 @@ const ui = {
   pickSource: $("pick-source"),
   pickSourceText: $("pick-source-text"),
   devOptions: $("dev-options"),
+  devLinks: $("dev-links"),
+  linkItems: $("link-items"),
+  linkNone: $("link-none"),
+  namedDests: $("named-dests"),
+  namedItems: $("named-items"),
+  namedCount: $("named-count"),
   markItems: $("mark-items"),
   markNone: $("mark-none"),
   category: $("private-category"),
@@ -69,7 +78,7 @@ const worker = new PdfWorker();
 const previews = new PreviewRenderer();
 
 const state = {
-  sources: new Map(), // sourceId → { name, color, pages: [{ width, height, rotation }], pdf: Promise }
+  sources: new Map(), // sourceId → { name, color, pages: [{ width, height, rotation }], metadata, pdf: Promise }
   history: new History([]),
   selection: new Set(),
   anchor: null, // start of a Shift range
@@ -87,6 +96,7 @@ const state = {
   developer: false, // developer options (in the shortcuts dialog) // objects picked with the select tool: { pageId, ids }
   redact: true, // private marks are blacked out when downloading; false: kept readable as annotations
   markId: null, // the mark picked in the details view
+  metadata: {}, // document properties typed in the download options; the others come from the first page's file
 };
 const cards = new Map(); // page id → <li>
 
@@ -418,6 +428,7 @@ function updateBars() {
   if (list.length === 0) {
     closeDownloadPanel();
     ui.fileName.value = ""; // a new set of files gets its own default name
+    state.metadata = {}; // and its own properties
   }
   const selected = state.selection.size;
   const inGridView = state.view === "arrange";
@@ -857,13 +868,14 @@ async function addFiles(files) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (!looksLikePdf(bytes)) throw Object.assign(new Error("not a PDF"), { code: "not-pdf" });
       const sourceId = `s${state.nextSource++}`;
-      const { info, password } = await addToWorker(sourceId, bytes, file.name);
+      const { info, metadata, password } = await addToWorker(sourceId, bytes, file.name);
       const pdf = openPreviewDocument(bytes, password);
       pdf.catch(() => {}); // a preview failure shows "No preview" on the card
       state.sources.set(sourceId, {
         name: file.name,
         color: SOURCE_COLORS[state.sources.size % SOURCE_COLORS.length],
         pages: info,
+        metadata,
         pdf,
       });
       const added = pagesOf(sourceId, info.length);
@@ -889,8 +901,8 @@ async function addToWorker(sourceId, bytes, name) {
   for (;;) {
     const copy = bytes.slice();
     try {
-      const { pages: info } = await worker.call("add", { sourceId, bytes: copy, password }, [copy.buffer]);
-      return { info, password };
+      const { pages: info, metadata } = await worker.call("add", { sourceId, bytes: copy, password }, [copy.buffer]);
+      return { info, metadata, password };
     } catch (error) {
       if (error.code !== "password") throw error;
       password = await askPassword(name, error.wrong);
@@ -1007,6 +1019,7 @@ let saving = false;
 
 function openDownloadPanel() {
   ui.fileName.placeholder = outputName(pages());
+  showMetadata();
   ui.downloadPanel.hidden = false;
   ui.downloadOptions.setAttribute("aria-expanded", "true");
   placeDownloadPanel();
@@ -1019,6 +1032,63 @@ function placeDownloadPanel() {
   const { width } = ui.downloadPanel.getBoundingClientRect();
   ui.downloadPanel.style.left = `${Math.max(8, Math.min(anchor.right - width, innerWidth - width - 8))}px`;
   ui.downloadPanel.style.top = `${anchor.bottom + 6}px`;
+  ui.downloadPanel.style.maxHeight = `${Math.max(160, innerHeight - anchor.bottom - 14)}px`;
+}
+
+// Document properties (title, author, subject, keywords). They come from the file of the first
+// page, as assemble() takes them; a field the user changed keeps what was typed, even when it
+// is emptied: an empty field is left out of the download.
+
+const METADATA_LABELS = { title: "title", author: "author", subject: "subject", keywords: "keywords" };
+
+/** The properties the download gets: what was typed, the first page's file for the rest. */
+function getMetadata() {
+  const list = pages();
+  const from = list.length ? state.sources.get(list[0].sourceId).metadata : {};
+  const result = {};
+  for (const field of Object.keys(METADATA_LABELS)) result[field] = state.metadata[field] ?? from?.[field] ?? "";
+  return result;
+}
+
+/** A private mark's text that a property still contains: { field, text }, or null. */
+function findPrivateTextInMetadata(metadata) {
+  const texts = pages().flatMap((page) => (page.marks ?? []).filter((mark) => mark.kind === "private").map((mark) => (mark.text ?? "").trim()));
+  for (const [field, value] of Object.entries(metadata)) {
+    const lower = value.toLowerCase();
+    const text = texts.find((t) => t.length > 1 && lower.includes(t.toLowerCase()));
+    if (text) return { field, text };
+  }
+  return null;
+}
+
+function showMetadata() {
+  const metadata = getMetadata();
+  for (const input of ui.metaFields) {
+    if (document.activeElement !== input) input.value = metadata[input.dataset.meta];
+  }
+  showMetadataNote(metadata);
+}
+
+function showMetadataNote(metadata = getMetadata()) {
+  const list = pages();
+  const found = state.redact ? findPrivateTextInMetadata(metadata) : null;
+  ui.metaNote.classList.toggle("warning", Boolean(found));
+  if (found) {
+    ui.docProps.open = true; // a closed section would hide the warning
+    ui.metaNote.textContent = `The ${METADATA_LABELS[found.field]} contains “${found.text}”, which is marked private. Black-out doesn't change these fields: change or clear it here.`;
+  } else {
+    const name = list.length ? state.sources.get(list[0].sourceId).name : "";
+    ui.metaNote.textContent = `Fields you don't change are taken from “${name}”, the file of the first page. Empty fields are left out of the download.`;
+  }
+}
+
+for (const input of ui.metaFields) {
+  input.addEventListener("input", () => {
+    state.metadata[input.dataset.meta] = input.value;
+    state.dirty = true;
+    updateBars();
+    showMetadataNote();
+  });
 }
 
 function closeDownloadPanel({ focus = false } = {}) {
@@ -1045,6 +1115,7 @@ function showRedact() {
     ? "The text under private marks is removed from the PDF and covered with a black box."
     : "Private marks stay in the PDF as readable annotations, with the text. Anyone who opens the file can read it.";
   showToolHint();
+  showMetadataNote();
   detail.pickKey = null; // the note in the mark panel
   if (state.view === "details") renderDetails();
 }
@@ -1107,6 +1178,7 @@ async function download() {
     return;
   }
   closeDownloadPanel();
+  const metadata = getMetadata();
   saving = true;
   ui.download.classList.add("busy");
   const label = ui.download.querySelector(".label");
@@ -1116,6 +1188,7 @@ async function download() {
       pages: list.map(({ sourceId, index, rotation, marks, removed, edits }) => ({ sourceId, index, rotation, marks, removed, edits })),
       password: password || undefined,
       privateMarks: state.redact ? "redact" : "annotate",
+      metadata,
     });
     const name = fileName(ui.fileName.value) || outputName(list);
     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
@@ -1136,6 +1209,10 @@ async function download() {
         : ` The text under ${plural(marked, "private mark")} is still readable in the file.`;
     toast(`Saved “${name}” (${plural(list.length, "page")}, ${formatSize(bytes.byteLength)}${password ? ", password-protected" : ""}).${about}`, { duration: marked ? 8000 : undefined });
     if (warnings?.length) toast(warnings.join(" "), { error: true, duration: 14000 });
+    const leak = state.redact ? findPrivateTextInMetadata(metadata) : null;
+    if (leak) {
+      toast(`The ${METADATA_LABELS[leak.field]} of the download still contains “${leak.text}”, which is marked private. Change it under Document properties in the download options.`, { error: true, duration: 14000 });
+    }
   } catch (error) {
     const advice = error.code === "redaction" ? " Nothing was saved. To save the marks as readable annotations instead, turn off “Black out private marks” in the download options." : "";
     toast(`Saving failed: ${error.message}${advice}`, { error: true, duration: 14000 });
@@ -1207,6 +1284,8 @@ const detail = {
   filmObserver: null,
   objects: new Map(), // "sourceId:index" → objects found on that page
   objectPromises: new Map(),
+  destinations: new Map(), // sourceId → Promise<{ named, links }>, for the developer options
+  linkKey: "",
   paint: 0,
 };
 
@@ -1297,6 +1376,7 @@ function renderDetails() {
   renderSheets(list);
   renderPickPanel();
   renderMarkList(page);
+  renderLinkList(page);
   renderFilmstrip(list);
   if (detail.scrollTo) {
     const target = detail.sheets.get(detail.scrollTo);
@@ -1477,6 +1557,105 @@ function renderMarkList(page) {
       return row;
     }),
   );
+}
+
+// Developer options: where the links of the page go. Read by the worker when the file was opened,
+// before the links between pages were cut (destinations.js).
+
+const NAMED_SHOWN = 500; // a LaTeX file can have thousands of named destinations
+
+function getDestinations(sourceId) {
+  if (!detail.destinations.has(sourceId)) {
+    detail.destinations.set(sourceId, worker.call("destinations", { sourceId }).catch(() => ({ named: [], links: [] })));
+  }
+  return detail.destinations.get(sourceId);
+}
+
+function renderLinkList(page) {
+  ui.devLinks.hidden = !state.developer;
+  if (!state.developer) {
+    detail.linkKey = "";
+    return;
+  }
+  // Again only when the page or the page order changed: the targets say where a page is now.
+  const key = `${page.id}|${page.removed?.join(",") ?? ""}|${pages().map((p) => p.id).join(",")}`;
+  if (key === detail.linkKey) return;
+  detail.linkKey = key;
+  getDestinations(page.sourceId).then(({ named, links }) => {
+    if (detail.linkKey !== key) return;
+    const gone = new Set(page.removed ?? []);
+    const here = (links[page.index] ?? []).filter((link) => !gone.has(`a${link.annot}`));
+    ui.linkNone.hidden = here.length > 0;
+    ui.linkItems.replaceChildren(...here.map((link) => createLinkRow(page, link)));
+    ui.namedDests.hidden = named.length === 0;
+    ui.namedCount.textContent = `(${named.length})`;
+    const shown = named.slice(0, NAMED_SHOWN);
+    ui.namedItems.replaceChildren(
+      ...shown.map((dest) => createLinkRow(page, { kind: "goto", ...dest })),
+      ...(named.length > shown.length ? [Object.assign(document.createElement("li"), { className: "none", textContent: `And ${named.length - shown.length} more.` })] : []),
+    );
+  });
+}
+
+/** One link (with `annot`, on `page`) or named destination: what it is, and a button to its target. */
+function createLinkRow(page, link) {
+  const row = document.createElement("li");
+  row.className = "link-row";
+  const what = document.createElement(link.annot === undefined ? "span" : "button");
+  what.className = "what";
+  const label = document.createElement("span");
+  label.className = "name";
+  label.textContent =
+    link.kind === "uri"
+      ? link.uri
+      : link.kind === "remote"
+        ? `Other file: ${link.file || "(no name)"}`
+        : link.kind === "action"
+          ? `Action ${link.action}`
+          : link.name !== undefined
+            ? `“${link.name}”`
+            : "Link to a page";
+  what.append(label);
+  if (link.annot !== undefined) {
+    what.type = "button";
+    what.title = "Select this link on the page and show its PDF source";
+    what.addEventListener("click", () => pickLink(page.id, link.annot));
+  }
+  row.append(what);
+  if (link.kind === "goto") {
+    const source = state.sources.get(page.sourceId);
+    const positions = link.page === null ? [] : pages().flatMap((p, i) => (p.sourceId === page.sourceId && p.index === link.page ? [i] : []));
+    const where = link.page === null ? "" : `page ${link.page + 1} of “${source.name}”`;
+    if (positions.length) {
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "button small go";
+      go.textContent = `Page ${positions[0] + 1}`;
+      go.title = `Go there: ${where}, page ${positions.map((i) => i + 1).join(" and ")} now`;
+      go.addEventListener("click", () => goDetail(positions[0]));
+      row.append(go);
+    } else {
+      const gone = document.createElement("span");
+      gone.className = "gone";
+      gone.textContent = link.page === null ? "Not found" : "Deleted";
+      gone.title = link.page === null ? "The file has no such destination" : `${where[0].toUpperCase()}${where.slice(1)} was deleted`;
+      row.append(gone);
+    }
+    const view = document.createElement("span");
+    view.className = "view";
+    view.textContent = [link.page === null ? "" : `File page ${link.page + 1}`, link.view].filter(Boolean).join(" · ") || " ";
+    row.append(view);
+  }
+  return row;
+}
+
+async function pickLink(pageId, annot) {
+  const page = pages().find((p) => p.id === pageId);
+  if (!page) return;
+  await objectsOf(page);
+  const id = `a${annot}`;
+  if (deletable(page).some((object) => object.id === id)) pick({ pageId, ids: [id] });
+  else toast("This link lies outside the visible part of the page, so it can't be selected.");
 }
 
 /** The fields of one mark, shown on the right while that mark is selected. */
@@ -2152,6 +2331,8 @@ ui.clearAll.addEventListener("click", async () => {
   detail.items.clear();
   detail.objects.clear();
   detail.objectPromises.clear();
+  detail.destinations.clear();
+  detail.linkKey = "";
   for (const pdf of edited.values()) pdf.then((doc) => doc.destroy(), () => {});
   edited.clear();
   detail.filmKey = "";

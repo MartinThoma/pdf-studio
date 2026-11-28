@@ -1,11 +1,12 @@
 // Promise-based calls into pdf-worker.js.
 //
-//   add    { sourceId, bytes, password? } → { pages: [{ width, height, rotation }] }
-//   export { pages, password?, privateMarks? } → { bytes, warnings }   (pages: [{ sourceId, index, rotation, marks, … }];
-//                                privateMarks: "redact" (default) or "annotate", see assemble.js)
+//   add    { sourceId, bytes, password? } → { pages: [{ width, height, rotation }], metadata: { title, author, subject, keywords } }
+//   export { pages, password?, privateMarks?, metadata? } → { bytes, warnings }   (pages: [{ sourceId, index, rotation, marks, … }];
+//                                privateMarks: "redact" (default) or "annotate"; metadata: the document properties, see assemble.js)
 //   objects { sourceId, index }           → { objects }  (what can be deleted, see content.js)
 //   preview { sourceId, index, removed, edits } → { bytes }  (that page alone, objects deleted or changed)
 //   inspect { sourceId, index, id } or { sourceId, index, mark, placeholder } → { source }  (PDF source, for developers)
+//   destinations { sourceId }          → { named, links }  (where the links of the file went, for developers; see destinations.js)
 //   reset  {}                    → {}
 //
 // A failed call rejects with an Error that carries the worker's `code` ("password", "encrypted",

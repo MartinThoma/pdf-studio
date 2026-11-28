@@ -89,11 +89,6 @@ the black box but stay in the file. Go with R-DELETE_VECTOR_DRAWINGS: once paths
 cut, a black-out should remove the ones that lie under a mark (and tell the user about the ones it
 could only partly cover, for example a line that runs through the mark and on).
 
-### R-REDACT_METADATA
-
-Title, author, subject and keywords are taken from the first file as they are. Let the user see
-and clear them when downloading.
-
 ### R-REDACT_ALL_FONTS
 
 A black-out refuses pages with text in a font whose letter widths it can only guess: vertical
@@ -164,7 +159,9 @@ Embed a font that covers the new text instead.
 ### R-KEEP_BOOKMARKS_AND_LINKS
 
 Carry the outline (bookmarks) and links between pages over to the result, pointing at the pages'
-new positions. Drop bookmarks and links to deleted pages.
+new positions. Drop bookmarks and links to deleted pages. Where links and named destinations go
+is already read when a file is opened ([src/destinations.js](src/destinations.js), shown in the
+developer options); what is missing is writing them into the result.
 
 ### R-KEEP_FORM_FIELDS
 

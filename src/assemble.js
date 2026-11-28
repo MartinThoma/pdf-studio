@@ -24,6 +24,7 @@ import {
 import { categoryOf, colorOf, placeholders, toPdfRect } from "./annotations.js";
 import { rewritePage } from "./content.js";
 import { loadEncrypted } from "./decrypt.js";
+import { readDestinations } from "./destinations.js";
 import { encryptDocument } from "./encrypt.js";
 import { redactPage } from "./redact.js";
 
@@ -41,9 +42,11 @@ export class SourceError extends Error {
 }
 
 /**
- * Parses an uploaded file. Returns the pdf-lib document and the size and own rotation of every
- * page; throws a SourceError for protected or unreadable files. A protected file is decrypted
- * with `password` (files that only restrict permissions open without one).
+ * Parses an uploaded file. Returns the pdf-lib document, the size and own rotation of every
+ * page, the document properties (readMetadata()) and, for the developer options, where its
+ * links went before they were cut (destinations.js). Throws a SourceError for protected or
+ * unreadable files. A protected file is decrypted with `password` (files that only restrict
+ * permissions open without one).
  */
 export async function loadSource(bytes, { password } = {}) {
   let doc;
@@ -62,8 +65,32 @@ export async function loadSource(bytes, { password } = {}) {
     return { width, height, rotation: page.getRotation().angle, box: { x: box.x, y: box.y, width: box.width, height: box.height } };
   });
   if (pages.length === 0) throw new SourceError("invalid", "The file has no pages.");
+  const metadata = readMetadata(doc);
+  let destinations = { named: [], links: pages.map(() => []) };
+  try {
+    destinations = readDestinations(doc);
+  } catch {
+    // Only the developer options show them: a damaged name tree must not stop the file opening.
+  }
   sanitize(doc);
-  return { doc, pages };
+  return { doc, pages, metadata, destinations };
+}
+
+/** Title, author, subject and keywords of a document, "" for those it doesn't have. */
+export function readMetadata(doc) {
+  const read = (get) => {
+    try {
+      return get() ?? "";
+    } catch {
+      return ""; // not a string (a damaged /Info)
+    }
+  };
+  return {
+    title: read(() => doc.getTitle()),
+    author: read(() => doc.getAuthor()),
+    subject: read(() => doc.getSubject()),
+    keywords: read(() => doc.getKeywords()),
+  };
 }
 
 async function openEncrypted(bytes, password) {
@@ -93,6 +120,9 @@ async function openEncrypted(bytes, password) {
  * (JPEG reading and writing, see image-codec.js) lets images be blacked out in part, and
  * `options.warnings` (an array) gets what could not be done exactly. Throws a RedactionError when
  * a page can't be redacted: a file that was asked to be redacted is never saved with the text in it.
+ *
+ * `options.metadata` ({ title, author, subject, keywords }) sets the document properties of the
+ * result; a field that is "" is left out. Without it, they are taken from the file of the first page.
  */
 export async function assemble(sources, pages, options = {}) {
   if (pages.length === 0) throw new Error("Nothing to save: no pages left.");
@@ -139,7 +169,7 @@ export async function assemble(sources, pages, options = {}) {
     out.addPage(page);
   }
 
-  copyMetadata(sources.get(pages[0].sourceId), out);
+  writeMetadata(out, sources.get(pages[0].sourceId), options.metadata);
   collectGarbage(out);
   if (!options.password) return out.save();
   encryptDocument(out, options.password);
@@ -279,11 +309,9 @@ export function collectGarbage(doc) {
   return removed;
 }
 
-function copyMetadata(source, out) {
-  const title = source.getTitle();
-  const author = source.getAuthor();
-  const subject = source.getSubject();
-  const keywords = source.getKeywords();
+/** Writes the document properties: `metadata` when given, else those of `source`. */
+function writeMetadata(out, source, metadata = readMetadata(source)) {
+  const { title, author, subject, keywords } = metadata;
   if (title) out.setTitle(title);
   if (author) out.setAuthor(author);
   if (subject) out.setSubject(subject);
