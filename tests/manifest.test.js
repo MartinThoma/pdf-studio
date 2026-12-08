@@ -29,7 +29,7 @@ test("the offline cache contains everything the page loads", () => {
 
 test("index.html only references files that exist", () => {
   const html = readFileSync(join(ROOT, "index.html"), "utf8");
-  const refs = [...html.matchAll(/(?:src|href)="([^"#][^"]*)"/g)].map((m) => m[1]);
+  const refs = [...html.matchAll(/(?:src|href)="(?!https?:)([^"#][^"]*)"/g)].map((m) => m[1]);
   assert.ok(refs.length > 3);
   for (const ref of refs) assert.ok(existsSync(join(ROOT, ref)), `${ref} referenced but missing`);
 });

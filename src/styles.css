@@ -796,6 +796,8 @@ body.dragging .film-delete { opacity: 0; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .hint.version { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.hint.version a { color: var(--accent); text-underline-offset: 2px; }
+.hint.version a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
 /* Version and update */
 
